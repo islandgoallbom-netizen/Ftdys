@@ -1,0 +1,52 @@
+name: Find Makefile and Build PRX
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unzip make clang lld
+
+      - name: Extract zip archives
+        run: |
+          mkdir -p extracted
+          for z in *.zip; do
+            [ -e "$z" ] || continue
+            echo "Extracting $z..."
+            unzip -o "$z" -d extracted
+          done
+
+      - name: Find Makefile and build PRX
+        run: |
+          MF=$(find . extracted -maxdepth 5 -iname "makefile" | head -n 1)
+          if [ -z "$MF" ]; then
+            echo "Makefile not found"
+            exit 1
+          fi
+
+          PROJ_DIR=$(dirname "$MF")
+          echo "Found Makefile at: $MF"
+          echo "Building inside: $PROJ_DIR"
+
+          make -C "$PROJ_DIR" -j$(nproc)
+
+      - name: Upload PRX artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bongmod-prx
+          path: |
+            **/*.prx
+            **/*.sprx
+            **/*.elf
+          if-no-files-found: warn
